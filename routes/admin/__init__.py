@@ -700,15 +700,14 @@ def admin_pdv():
     
     conn = get_db_connection()
     try:
-        # Pega os produtos ativos e catalogo=0 que possuem chaves disponiveis
-        # Conta chaves em estoque para cada produto
+        # Pega os produtos ativos e catalogo=0 que possuem chaves disponiveis OU API configurada
         products = conn.execute('''
             SELECT p.*, COUNT(k.id) as stock
             FROM products p
             LEFT JOIN product_keys k ON k.product_id = p.id AND k.is_used = 0
             WHERE p.is_active = 1 AND p.is_catalog = 0
             GROUP BY p.id
-            HAVING COUNT(k.id) > 0
+            HAVING COUNT(k.id) > 0 OR (p.api_game_type IS NOT NULL AND TRIM(p.api_game_type) != '')
             ORDER BY p.sort_order ASC, p.id ASC
         ''').fetchall()
         
@@ -716,6 +715,53 @@ def admin_pdv():
         promo = get_active_global_promo(conn)
         products_list = [apply_global_promo(p, promo) for p in products]
         categories = sorted(list(set(p.get('category') for p in products_list if p.get('category'))))
+
+        # Agrupar produtos que pertencem a um catálogo (parent_id) para não poluir o PDV
+        parent_ids = list({p['parent_id'] for p in products_list if p.get('parent_id')})
+        parents_map = {}
+        if parent_ids:
+            placeholders = ','.join('?' for _ in parent_ids)
+            parent_rows = conn.execute(
+                f'SELECT * FROM products WHERE id IN ({placeholders})',
+                parent_ids
+            ).fetchall()
+            parents_map = {row['id']: dict(row) for row in parent_rows}
+
+        grouped_children = {}
+        standalone_items = []
+        for p in products_list:
+            pid = p.get('parent_id')
+            if pid and pid in parents_map:
+                grouped_children.setdefault(pid, []).append(p)
+            else:
+                p['is_group'] = False
+                standalone_items.append(p)
+
+        pdv_items = []
+        for pid, children in grouped_children.items():
+            if len(children) == 1:
+                # Se só tem 1 opção disponível, mostra direto
+                item = children[0]
+                item['is_group'] = False
+                pdv_items.append(item)
+            else:
+                parent = parents_map[pid]
+                total_stock = sum(c.get('stock', 0) for c in children)
+                has_api = any(bool(c.get('api_game_type')) for c in children)
+                pdv_items.append({
+                    'id': parent['id'],
+                    'name': parent['name'],
+                    'category': parent.get('category') or children[0].get('category') or 'Catálogo',
+                    'image': parent.get('image') or children[0].get('image'),
+                    'price': children[0].get('price'),
+                    'stock': total_stock,
+                    'has_api': has_api,
+                    'is_group': True,
+                    'options': children,
+                    'sort_order': parent.get('sort_order', 0)
+                })
+        pdv_items.extend(standalone_items)
+        pdv_items.sort(key=lambda x: (x.get('sort_order') or 0, x.get('id') or 0))
         
         # Obter links para o autocomplete
         links = conn.execute('SELECT * FROM links ORDER BY created_at DESC').fetchall()
@@ -739,7 +785,7 @@ def admin_pdv():
     dolar_rate = get_dolar_hoje()
     
     return render_template('admin/pdv.html', 
-                           products=products_list, 
+                           products=pdv_items, 
                            categories=categories,
                            config=config, 
                            links=[dict(l) for l in links],

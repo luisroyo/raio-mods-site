@@ -533,4 +533,27 @@
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/admin/products_ui.js') }}?v=1791341268" defer></script>
+<script>
+async function duplicateProduct(id, currentName, isCatalog = false) {
+    const tipo = isCatalog ? 'catálogo (incluindo todas as opções/subprodutos)' : 'produto';
+    const newName = prompt(`Digite o nome para a cópia deste ${tipo}:`, `${currentName} (Cópia)`);
+    if (newName === null) return;
+
+    try {
+        const res = await fetch(`/painel-mestre/duplicate/${id}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ new_name: newName.trim() })
+        });
+        const data = await res.json();
+        if (data.success) {
+            location.reload();
+        } else {
+            alert(data.error || 'Erro ao duplicar.');
+        }
+    } catch (err) {
+        alert('Erro de conexão ao tentar duplicar.');
+    }
+}
+</script>
 {% endblock %}

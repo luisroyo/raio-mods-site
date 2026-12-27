@@ -75,6 +75,28 @@ async function deleteProduct(id) {
     location.reload();
 }
 
+async function duplicateProduct(id, currentName, isCatalog = false) {
+    const tipo = isCatalog ? 'catálogo (incluindo todas as opções/subprodutos)' : 'produto';
+    const newName = prompt(`Digite o nome para a cópia deste ${tipo}:`, `${currentName} (Cópia)`);
+    if (newName === null) return; // Cancelou
+
+    try {
+        const res = await fetch(`/painel-mestre/duplicate/${id}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ new_name: newName.trim() })
+        });
+        const data = await res.json();
+        if (data.success) {
+            location.reload();
+        } else {
+            alert(data.error || 'Erro ao duplicar.');
+        }
+    } catch (err) {
+        alert('Erro de conexão ao tentar duplicar.');
+    }
+}
+
 // Copia para a área de transferência o link do Mercado Pago (caso configurado no produto).
 // Se não houver link do Mercado Pago, usa o link da página de pagamento da loja como fallback.
 function copyPaymentLink(productId, mpUrl) {

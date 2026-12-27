@@ -576,10 +576,81 @@ def resellership_products():
         return jsonify({'success': False, 'error': str(e)}), 400
 
 
+def _clone_product_row(conn, orig_row, new_parent_id=None, override_name=None):
+    """Clona um registro da tabela products (e recursivamente seus filhos se for catálogo)."""
+    orig = dict(orig_row)
+    name = override_name if override_name else orig.get('name', 'Produto')
+    
+    # Colunas copiáveis (exclui id e created_at)
+    cols = [
+        'name', 'description', 'price', 'image', 'category', 'tagline', 'sort_order',
+        'parent_id', 'is_catalog', 'payment_url', 'promo_price', 'promo_label',
+        'cost_usd', 'cost_brl', 'apply_iof', 'is_active', 'supplier', 'reseller_price',
+        'download_link', 'download_link_ios', 'name_pt', 'name_en', 'name_es',
+        'description_pt', 'description_en', 'description_es', 'price_brl', 'price_usd',
+        'default_currency', 'translation_status', 'link_id', 'platform',
+        'pays_commission', 'commission_type', 'commission_value',
+        'api_game_type', 'api_duration'
+    ]
+    
+    values = []
+    for c in cols:
+        if c == 'name':
+            values.append(name)
+        elif c == 'name_pt' and override_name:
+            values.append(name)
+        elif c == 'parent_id':
+            values.append(new_parent_id)
+        else:
+            values.append(orig.get(c))
+
+    placeholders = ','.join('?' for _ in cols)
+    col_names = ','.join(cols)
+    cursor = conn.execute(f'INSERT INTO products ({col_names}) VALUES ({placeholders})', values)
+    new_id = cursor.lastrowid
+
+    # Se for catálogo/pasta, clona recursivamente todos os filhos
+    if orig.get('is_catalog') == 1:
+        children = conn.execute('SELECT * FROM products WHERE parent_id = ? ORDER BY sort_order ASC, id ASC', (orig['id'],)).fetchall()
+        for child in children:
+            _clone_product_row(conn, child, new_parent_id=new_id, override_name=None)
+
+    return new_id
+
+
+def duplicate_product(pid):
+    if not session.get('admin_logged_in'):
+        return jsonify({'error': '401'}), 401
+
+    data = request.get_json(silent=True) or {}
+    custom_name = (data.get('new_name') or request.form.get('new_name') or '').strip()
+
+    conn = get_db_connection()
+    try:
+        orig = conn.execute('SELECT * FROM products WHERE id = ?', (pid,)).fetchone()
+        if not orig:
+            conn.close()
+            return jsonify({'error': 'Produto ou catálogo não encontrado.'}), 404
+
+        new_name = custom_name if custom_name else f"{orig['name']} (Cópia)"
+        new_id = _clone_product_row(conn, orig, new_parent_id=orig['parent_id'], override_name=new_name)
+        conn.commit()
+        ProductRepository.clear_cache()
+
+        tipo = 'Catálogo (com todas as opções)' if orig['is_catalog'] == 1 else 'Produto'
+        return jsonify({'success': True, 'message': f'{tipo} duplicado com sucesso!', 'new_id': new_id})
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'error': f'Erro ao duplicar: {str(e)}'}), 500
+    finally:
+        conn.close()
+
+
 def register_products_routes(bp):
     bp.route('/painel-mestre/add', methods=['POST'])(add_product)
     bp.route('/painel-mestre/delete/<int:pid>', methods=['POST'])(delete_product)
     bp.route('/painel-mestre/edit/<int:pid>', methods=['POST'])(edit_product)
+    bp.route('/painel-mestre/duplicate/<int:pid>', methods=['POST'])(duplicate_product)
     bp.route('/painel-mestre/product/info/<int:pid>', methods=['GET'])(product_info)
     bp.route('/painel-mestre/api/resellership/balance', methods=['GET'])(resellership_balance)
     bp.route('/painel-mestre/api/resellership/products', methods=['GET'])(resellership_products)

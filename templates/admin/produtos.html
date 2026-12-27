@@ -150,6 +150,8 @@
                             <span class="px-2 py-1 bg-gray-600 text-white text-xs rounded"
                                 title="Oculto na loja">👁️‍🗨️</span>
                             {% endif %}
+                            <button type="button" onclick='duplicateProduct({{ catalog.id }}, {{ catalog.name|tojson|forceescape }}, true)'
+                                class="px-3 py-1 bg-amber-600 text-white text-sm rounded hover:bg-amber-500" title="Duplicar catálogo e todas as opções">📋</button>
                             <button type="button" onclick='deleteProduct({{ catalog.id }})'
                                 class="px-3 py-1 bg-red-600 text-white text-sm rounded hover:bg-red-500">🗑️</button>
                         </div>
@@ -254,6 +256,8 @@
                                         <span class="text-xs bg-gray-600 text-white px-2 py-1 rounded"
                                             title="Oculto">👁️‍🗨️</span>
                                         {% endif %}
+                                        <button type="button" onclick='duplicateProduct({{ sub.id }}, {{ sub.name|tojson|forceescape }}, {{ "true" if sub.is_catalog == 1 else "false" }})'
+                                            class="text-xs bg-amber-600 px-2 py-1 rounded hover:bg-amber-500" title="Duplicar">📋</button>
                                         <button type="button" onclick='deleteProduct({{ sub.id }})'
                                             class="text-xs bg-red-600 px-2 py-1 rounded hover:bg-red-500">🗑️</button>
                                     </div>
@@ -304,6 +308,7 @@
                                                     {% if np.is_active is defined and np.is_active == 0 %}
                                                     <span class="text-xs bg-gray-600 text-white px-2 py-1 rounded" title="Oculto">👁️‍🗨️</span>
                                                     {% endif %}
+                                                    <button type="button" onclick='duplicateProduct({{ np.id }}, {{ np.name|tojson|forceescape }}, {{ "true" if np.is_catalog == 1 else "false" }})' class="text-xs bg-amber-600 px-2 py-1 rounded hover:bg-amber-500" title="Duplicar">📋</button>
                                                     <button type="button" onclick='deleteProduct({{ np.id }})' class="text-xs bg-red-600 px-2 py-1 rounded hover:bg-red-500">🗑️</button>
                                                 </div>
                                             </div>
@@ -496,6 +501,8 @@
                 <button type="button" class="bg-gray-600 text-white text-xs py-2 px-3 rounded cursor-default"
                     title="Oculto">👁️‍🗨️</button>
                 {% endif %}
+                <button type="button" onclick='duplicateProduct({{ prod.id }}, {{ prod.name|tojson|forceescape }}, false)'
+                    class="flex-1 bg-amber-600 text-white text-xs py-2 rounded hover:bg-amber-500" title="Duplicar produto">📋 Copiar</button>
                 <button type="button" onclick='deleteProduct({{ prod.id }})'
                     class="flex-1 bg-red-600 text-white text-xs py-2 rounded hover:bg-red-500">🗑️</button>
             </div>

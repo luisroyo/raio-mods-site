@@ -130,7 +130,7 @@ def add_product():
         
     # Se price_brl nao foi enviado mas price sim, tenta fazer parse de price
     if not price_brl and price:
-        cleaned = price.replace('R$', '').replace('$', '').strip()
+        cleaned = price.upper().replace('R$', '').replace('$', '').strip()
         if ',' in cleaned and '.' not in cleaned:
             cleaned = cleaned.replace(',', '.')
         elif ',' in cleaned and '.' in cleaned:
@@ -379,11 +379,11 @@ def edit_product(pid):
         
         img = handle_image_upload(request, existing.get('image', '')) or ''
 
-        # Novas propriedades de i18n e multi-moeda
+        # Sincroniza campos PT com os campos principais quando não enviados separadamente
         name_pt = request.form.get('name_pt')
         if name_pt is None:
-            name_pt = existing.get('name_pt', '')
-        name_pt = name_pt.strip()
+            name_pt = name
+        name_pt = name_pt.strip() or name.strip()
 
         name_en = request.form.get('name_en')
         if name_en is None:
@@ -397,7 +397,7 @@ def edit_product(pid):
 
         description_pt = request.form.get('description_pt')
         if description_pt is None:
-            description_pt = existing.get('description_pt', '')
+            description_pt = desc
         description_pt = description_pt.strip()
 
         description_en = request.form.get('description_en')
@@ -417,7 +417,7 @@ def edit_product(pid):
             except:
                 price_brl = float(existing.get('price_brl', 0) or 0)
         else:
-            cleaned = price.replace('R$', '').replace('$', '').strip()
+            cleaned = (price or '').upper().replace('R$', '').replace('$', '').strip()
             if ',' in cleaned and '.' not in cleaned:
                 cleaned = cleaned.replace(',', '.')
             elif ',' in cleaned and '.' in cleaned:
@@ -425,7 +425,9 @@ def edit_product(pid):
             try:
                 price_brl = float(cleaned)
             except:
-                price_brl = float(existing.get('price_brl', 0) or 0)
+                # Se o preço for texto não numérico (ex: "A partir de R$ 10"),
+                # zera price_brl para o site exibir o texto de `price`.
+                price_brl = 0.0
 
         try:
             p_usd = request.form.get('price_usd')

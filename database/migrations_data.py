@@ -45,11 +45,12 @@ def run_data_migrations(cursor):
     except Exception as e:
         print(f"[BD] Erro na auto-migração de links: {e}")
 
-    # 3. Executar migração de dados de preços legados de forma idempotente e segura
+    # 3. Sincroniza campos PT/BRL com os campos principais (name, description, price)
+    # Corrige produtos já dessincronizados em produção pelo bug antigo de edição
     def clean_and_parse_price(price_str):
         if not price_str:
             return 0.0
-        cleaned = price_str.replace('R$', '').replace('$', '').strip()
+        cleaned = str(price_str).upper().replace('R$', '').replace('$', '').strip()
         if ',' in cleaned and '.' not in cleaned:
             cleaned = cleaned.replace(',', '.')
         elif ',' in cleaned and '.' in cleaned:
@@ -63,18 +64,20 @@ def run_data_migrations(cursor):
         rows = cursor.execute('SELECT id, name, description, price, name_pt, description_pt, price_brl FROM products').fetchall()
         for row in rows:
             prod_id = row['id']
-            name_pt = row['name_pt']
-            desc_pt = row['description_pt']
-            price_brl = row['price_brl']
+            name_main = (row['name'] or '').strip()
+            desc_main = (row['description'] or '').strip()
+            name_pt = (row['name_pt'] or '').strip()
+            desc_pt = (row['description_pt'] or '').strip()
+            price_brl_current = float(row['price_brl'] or 0.0)
+            price_brl_expected = clean_and_parse_price(row['price'])
             
             updates = {}
-            if not name_pt or name_pt.strip() == "":
-                updates['name_pt'] = row['name']
-            if not desc_pt or desc_pt.strip() == "":
-                updates['description_pt'] = row['description']
-            if not price_brl or float(price_brl) == 0.0:
-                legacy_price_str = row['price']
-                updates['price_brl'] = clean_and_parse_price(legacy_price_str)
+            if name_pt != name_main:
+                updates['name_pt'] = name_main
+            if desc_pt != desc_main:
+                updates['description_pt'] = desc_main
+            if abs(price_brl_current - price_brl_expected) > 0.001:
+                updates['price_brl'] = price_brl_expected
                 
             if updates:
                 set_clause = ", ".join(f"{k} = ?" for k in updates.keys())
@@ -82,7 +85,7 @@ def run_data_migrations(cursor):
                 values.append(prod_id)
                 query = f"UPDATE products SET {set_clause} WHERE id = ?"
                 cursor.execute(query, values)
-                print(f"--> [MIGRAÇÃO DE DADOS] Produto ID {prod_id} atualizado: {updates}")
+                print(f"--> [MIGRAÇÃO DE DADOS] Produto ID {prod_id} sincronizado: {updates}")
     except sqlite3.OperationalError:
         pass
     except Exception as mig_err:
